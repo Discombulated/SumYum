@@ -3,12 +3,12 @@
 Live mode: any OpenAI-compatible chat-completions endpoint with tool
 calling, configured purely from environment variables:
 
-    LLM_API_KEY   (required for live mode)
-    LLM_BASE_URL  (default https://api.openai.com/v1; point this at a
-                   provider that serves a Llama 3.3 8B model, e.g. a
-                   hosted inference API or a local vLLM/Ollama server)
-    LLM_MODEL     (default "llama-3.3-8b"; set to the exact model id your
-                   provider uses, e.g. "meta-llama/Llama-3.3-8B-Instruct")
+    NVIDIA_API_KEY (optional; selects NVIDIA's free Inkling 2 Mini endpoint)
+    LLM_API_KEY    (generic provider key; takes precedence over NVIDIA_API_KEY)
+    LLM_BASE_URL   (optional; defaults to NVIDIA NIM when NVIDIA_API_KEY is
+                    set, otherwise https://api.openai.com/v1)
+    LLM_MODEL      (optional; defaults to thinkingmachines/inkling-2-mini
+                    for NVIDIA, otherwise llama-3.3-8b)
 
 The LLM decides intent and which tool to call. This module only sends
 messages + tool schemas and normalises the response. Stdlib urllib only,
@@ -32,14 +32,24 @@ class LLMError(RuntimeError):
 
 def live_config() -> dict | None:
     """Return live config if an API key is present, else None (mock mode)."""
-    api_key = os.environ.get("LLM_API_KEY", "").strip()
+    generic_key = os.environ.get("LLM_API_KEY", "").strip()
+    nvidia_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    api_key = generic_key or nvidia_key
     if not api_key:
         return None
+    use_nvidia_defaults = bool(nvidia_key and not generic_key)
+    default_base_url = (
+        "https://integrate.api.nvidia.com/v1"
+        if use_nvidia_defaults else "https://api.openai.com/v1"
+    )
+    default_model = (
+        "thinkingmachines/inkling-2-mini"
+        if use_nvidia_defaults else "llama-3.3-8b"
+    )
     return {
         "api_key": api_key,
-        "base_url": os.environ.get("LLM_BASE_URL",
-                                   "https://api.openai.com/v1").rstrip("/"),
-        "model": os.environ.get("LLM_MODEL", "llama-3.3-8b"),
+        "base_url": os.environ.get("LLM_BASE_URL", default_base_url).rstrip("/"),
+        "model": os.environ.get("LLM_MODEL", default_model),
     }
 
 
@@ -55,13 +65,17 @@ class OpenAICompatibleClient:
         """Return a normalised assistant message:
         {"role": "assistant", "content": str|None,
          "tool_calls": [{"id", "name", "arguments": dict}]}"""
-        payload = json.dumps({
+        request_body = {
             "model": self.model,
             "messages": messages,
             "tools": tools,
             "tool_choice": "auto",
             "temperature": 0.2,
-        }).encode()
+        }
+        if "integrate.api.nvidia.com" in self.base_url and self.model == "thinkingmachines/inkling-2-mini":
+            request_body["reasoning_effort"] = "low"
+            request_body["parallel_tool_calls"] = False
+        payload = json.dumps(request_body).encode()
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions", data=payload,
             headers={"Content-Type": "application/json",
