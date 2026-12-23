@@ -14,7 +14,7 @@ if not api_key:
     sys.exit("NVIDIA_API_KEY secret is missing or empty.")
 
 url = "https://integrate.api.nvidia.com/v1/chat/completions"
-model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+model = "thinkingmachines/inkling-2-mini"
 payload = {
     "model": model,
     "messages": [
@@ -51,6 +51,7 @@ payload = {
     ],
     "tool_choice": "required",
     "parallel_tool_calls": False,
+    "reasoning_effort": "low",
     "temperature": 0,
     "max_tokens": 512,
     "stream": False,
