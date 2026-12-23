@@ -1,13 +1,14 @@
-# SumYum Reservation Assistant — v1.0
+# SumYum Reservation Assistant — v1.1
 
-SumYum is a conversational restaurant-discovery and reservation prototype for a fictional chain of 60 locations across 10 Indian cities. It demonstrates an LLM tool-calling agent, a confirmation-gated booking flow, SQLite-backed availability, and an MCP-compatible tools interface.
+SumYum is a conversational restaurant-discovery and reservation prototype for a fictional chain of 60 locations across 10 Indian cities. It demonstrates an LLM tool-calling agent, a confirmation-gated booking flow, SQLite-backed availability, an MCP-compatible tools interface, and an optional Sarvam-powered voice channel with speech recognition and personal voice cloning.
 
-> **Version 1.0 / assignment prototype.** Restaurant, table, price and rating data are synthetic. This is not connected to a live restaurant POS or inventory system.
+> **Assignment prototype.** Restaurant, table, price and rating data are synthetic. This is not connected to a live restaurant POS or inventory system.
 
 ## What is included
 
-- Streamlit chat frontend.
-- OpenAI-compatible chat-completions client with function/tool calling, bounded retries for transient inference failures, and metadata-only latency logs. The model chooses intent and tools; application code validates and executes them.
+- Streamlit chat and microphone interface.
+- OpenAI-compatible LLM client with function/tool calling, bounded retries for transient inference failures, and metadata-only latency logs. NVIDIA NIM remains the default when `NVIDIA_API_KEY` is set.
+- Optional Sarvam voice channel: Saaras v4 speech-to-text, consent-gated Instant Voice Cloning (Beta), and spoken replies in the cloned voice.
 - Six tools: `search_locations`, `recommend`, `check_availability`, `create_reservation`, `cancel_reservation`, and `get_reservation`.
 - Explicit user-confirmation gate before a booking is committed.
 - SQLite partial UNIQUE index that prevents two confirmed reservations for the same table/date/time slot, including concurrent attempts.
@@ -18,17 +19,13 @@ SumYum is a conversational restaurant-discovery and reservation prototype for a 
 ## Architecture
 
 ```
-Streamlit UI (app_streamlit.py)
-        |
-Agent (sumyum/agent.py) ---- LLM client (sumyum/llm.py)
-        |                    model selects tools in live mode
-        | confirmation gate
-        v
-Tools (sumyum/tools.py) ---- JSON Schema + validated dispatch
-        |
-SQLite (sumyum/db.py) ------- seeded locations, tables, reservations
-        |
-MCP-compatible stdio server (sumyum/mcp_server.py)
+Microphone -- Saaras v4 ASR --+
+                              |
+Text chat --------------------+--> SumYum Agent --> booking tools --> SQLite
+                                      |
+                                      +--> NVIDIA NIM LLM (default if configured)
+                                      |
+                                      +--> Sarvam Instant Voice Cloning --> spoken reply
 ```
 
 ## Setup
@@ -39,35 +36,45 @@ Requires Python 3.10+.
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# Use .env.example as a reference for the environment variables
+# Use .env.example as a reference for environment variables
 ```
 
 ### Run offline (mock mode)
 
-No API key is needed:
+No API key is needed for text-only mock mode:
 
 ```bash
 streamlit run app_streamlit.py
 ```
 
-The mock recognises only a limited set of example phrasings. Try:
-- `Recommend Italian in Bengaluru for 4 under 3000`
-- `Search locations in Mumbai`
-- `Find vegan places in Pune`
-- `Book location 12 tomorrow at 7pm for 4, name Asha`
+### Run the live reservation agent
 
-### Run with a live LLM
-
-For NVIDIA's free hosted endpoint, set the repository/environment secret `NVIDIA_API_KEY`. SumYum then defaults to Thinking Machines Inkling 2 Mini through NVIDIA NIM:
+For NVIDIA's free hosted endpoint, set `NVIDIA_API_KEY`. SumYum defaults to Thinking Machines Inkling 2 Mini through NVIDIA NIM:
 
 ```bash
 export NVIDIA_API_KEY="your-nvidia-api-key"
 streamlit run app_streamlit.py
 ```
 
-Default model: `thinkingmachines/inkling-2-mini` (NVIDIA free endpoint; function calling and structured output supported). You can override `LLM_BASE_URL` or `LLM_MODEL` if needed. For Sarvam Token Factory, set `SARVAM_API_KEY`; the default is `sarvam-105b-conversations` at `https://api.sarvam.ai/v2`. The NVIDIA key takes precedence over the Sarvam key, and `LLM_API_KEY` takes precedence over both. For another OpenAI-compatible provider, set `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`. Never commit API keys.
+Default model: `thinkingmachines/inkling-2-mini`. You can override `LLM_BASE_URL` or `LLM_MODEL`. Alternatively, set `SARVAM_API_KEY` to use Sarvam Token Factory's `sarvam-105b-conversations` at `https://api.sarvam.ai/v2`. Provider precedence is `LLM_API_KEY`, then `NVIDIA_API_KEY`, then `SARVAM_API_KEY`. Never commit keys.
 
-The live endpoint is expected to support OpenAI-compatible `/chat/completions` and tool calling. The scripted offline evaluation does not measure live-model quality; validate the selected endpoint with the NVIDIA smoke-test workflow before a live demo.
+### Enable Sarvam speech and your cloned voice
+
+Set `SARVAM_API_KEY` in the server environment (or Streamlit secrets). This is independent of the LLM key, so NVIDIA can continue to power the agent while Sarvam handles voice.
+
+1. Open **Set up your cloned voice** in the sidebar.
+2. Record a clean 10–15 second sample of your own voice in a quiet room.
+3. Choose the language spoken in the sample and explicitly confirm consent.
+4. Create the clone. SumYum displays the returned `SARVAM_VOICE_ID`; save it as an environment variable or Streamlit secret to reuse it after restarting.
+5. Use **Talk to SumYum** to record a request. Saaras v4 transcribes the speech, the normal reservation agent processes it, and Sarvam generates the reply in your cloned voice.
+
+Voice integration details:
+- Speech recognition: `POST /speech-to-text`, model `saaras:v4`, code-mixed mode.
+- Voice cloning: Sarvam Instant Voice Cloning (Beta), using a saved `voice_id`.
+- Speech generation: `POST /voices/clone`; generated text is capped at 1,000 characters per call.
+- Sarvam's voice-cloning API is usage-billed per generated character. Check the current Sarvam dashboard pricing before testing.
+- The first version uses short recorded clips rather than always-on, low-latency streaming. Realtime ASR and cloned-voice WebSocket streaming are future improvements.
+- Clone only your own voice or a voice whose speaker has explicitly authorized it. Do not collect or retain customer recordings beyond what is needed for the request.
 
 ### MCP-compatible server
 
@@ -79,24 +86,23 @@ The server reads one JSON-RPC message per line from stdin and writes responses t
 
 ## Engineering notes
 
-- [Reliability RFC and roadmap](docs/ENGINEERING_RFC.md): trust boundaries, retry policy, observability, latency and production milestones.
-- [Prompt engineering](docs/PROMPT_ENGINEERING.md): tool contract, safety boundaries, prompt-injection considerations and evaluation philosophy.
-- [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These voice/language adapters are planned, not implemented.
-- [Live evaluation report](docs/LIVE_EVALUATION.md): measured NVIDIA Inkling 2 Mini tool-selection results and limitations.
-- [Demo walkthrough](docs/DEMO_SCRIPT.md): a two-minute technical presentation script.
-- [Project story](docs/PROJECT_STORY.md): architecture decisions, measured evidence, honest limitations and an interview walkthrough.
+- [Reliability RFC and roadmap](docs/ENGINEERING_RFC.md)
+- [Prompt engineering](docs/PROMPT_ENGINEERING.md)
+- [India-first language and voice integration](docs/INDIC_LANGUAGE_PLAN.md)
+- [Live evaluation report](docs/LIVE_EVALUATION.md)
+- [Demo walkthrough](docs/DEMO_SCRIPT.md)
+- [Project story](docs/PROJECT_STORY.md)
 
 ## Tests and evaluation
 
 ```bash
 python -m pytest tests/ -q
 python eval/run_eval.py
-
-# Optional: live model tool-selection benchmark (read-only; no tools executed)
+# Optional: live model tool-selection benchmark (read-only)
 NVIDIA_API_KEY=... python eval/live_eval.py
 ```
 
-The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop, provider configuration (NVIDIA, Sarvam and generic OpenAI-compatible), tool-call normalization, transient retry behavior, and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality. `eval/live_eval.py` runs four read-only live-model cases and reports exact tool/argument match plus p50/p95 latency; it never dispatches tools or writes bookings.
+The suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, confirmation gating, the MCP tools subset, the fake-LLM agent loop, provider configuration, tool-call normalization, retry behavior, and offline Sarvam adapter tests. Sarvam API calls are mocked in unit tests; a live voice test requires a real `SARVAM_API_KEY` and user-provided reference recording.
 
 ## Data and operational assumptions
 
@@ -107,19 +113,20 @@ The test suite covers deterministic seeding, search and recommendations, availab
 - Guest identity is a name and optional phone number. There is no authentication, payment or deposit flow.
 - SQLite is used for this prototype. A production multi-outlet deployment would require a managed database and reliable POS/table-inventory synchronisation.
 
-## Not implemented in v1.0
+## Not implemented
 
-No live POS integration, WhatsApp or voice channels, multilingual workflow guarantees, waitlist, reminders/no-show recovery, booking modification, deposits/payments, loyalty profiles, or production monitoring. These are roadmap items, not current capabilities. See [docs/USE_CASE.md](docs/USE_CASE.md) for business strategy, assumptions, KPIs and roadmap.
+No live POS integration, WhatsApp, always-on full-duplex streaming, multilingual workflow guarantees, waitlist, reminders/no-show recovery, booking modification, deposits/payments, loyalty profiles, or production monitoring. The current voice path is push-to-talk with short clips, not a production telephony agent.
 
 ## Security
 
 - `.env`, database files, virtual environments, Python caches and Streamlit secrets are ignored by Git.
-- Keep provider keys in environment variables or a secret manager.
+- Keep provider keys in environment variables or a secret manager; never put them in client-side code.
+- Voice cloning is consent-gated. Use only a voice you own or have explicit permission to clone.
 - Do not put real guest personal data in this synthetic prototype.
 
 ## Submission checklist
 
-- [ ] Record and link a demo video (recommendation → availability → confirmation → booking code → cancellation).
+- [ ] Record and link a demo video (recommendation → availability → confirmation → booking code → cancellation, plus voice demo).
 - [ ] Set repository visibility to private before sharing with reviewers.
 - [ ] Grant reviewers access separately if required.
 - [ ] Re-run tests from a clean clone and verify no secrets or database files are committed.
