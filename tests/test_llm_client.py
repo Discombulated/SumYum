@@ -56,6 +56,25 @@ def test_no_key_means_offline_mode(monkeypatch):
     assert live_config() is None
 
 
+def test_sarvam_key_selects_token_factory_defaults(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-secret")
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    cfg = live_config()
+    assert cfg["api_key"] == "sarvam-test-secret"
+    assert cfg["base_url"] == "https://api.sarvam.ai/v2"
+    assert cfg["model"] == "sarvam-105b-conversations"
+
+
+def test_nvidia_key_takes_precedence_over_sarvam(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvidia-secret")
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-secret")
+    assert live_config()["api_key"] == "nvidia-secret"
+
+
 def test_client_normalises_tool_call_and_sets_nvidia_options():
     client = OpenAICompatibleClient(
         "secret", "https://integrate.api.nvidia.com/v1",
