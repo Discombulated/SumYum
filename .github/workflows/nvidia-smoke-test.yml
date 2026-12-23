@@ -1,0 +1,26 @@
+name: NVIDIA NIM smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/nvidia-smoke-test.yml"
+      - "scripts/nvidia_smoke_test.py"
+
+permissions:
+  contents: read
+
+jobs:
+  nvidia-tool-calling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test NVIDIA NIM API and tool calling
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: python scripts/nvidia_smoke_test.py
