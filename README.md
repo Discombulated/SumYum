@@ -76,14 +76,23 @@ python -m sumyum.mcp_server sumyum.db
 
 The server reads one JSON-RPC message per line from stdin and writes responses to stdout. It implements the MCP tools subset over stdio only; resources, prompts, sampling and streamable HTTP are not implemented. It is therefore described as MCP-compatible, not fully MCP-compliant.
 
-## Engineering notes\n\n- [Reliability RFC and roadmap](docs/ENGINEERING_RFC.md): trust boundaries, retry policy, observability, latency and production milestones.\n- [Prompt engineering](docs/PROMPT_ENGINEERING.md): tool contract, safety boundaries, prompt-injection considerations and evaluation philosophy.\n- [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These integrations are planned, not implemented.\n\n## Tests and evaluation
+## Engineering notes
+
+- [Reliability RFC and roadmap](docs/ENGINEERING_RFC.md): trust boundaries, retry policy, observability, latency and production milestones.
+- [Prompt engineering](docs/PROMPT_ENGINEERING.md): tool contract, safety boundaries, prompt-injection considerations and evaluation philosophy.
+- [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These integrations are planned, not implemented.
+
+## Tests and evaluation
 
 ```bash
 python -m pytest tests/ -q
 python eval/run_eval.py
+
+# Optional: live model tool-selection benchmark (read-only; no tools executed)
+NVIDIA_API_KEY=... python eval/live_eval.py
 ```
 
-The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop, provider configuration, tool-call normalization, transient retry behavior, and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality.
+The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop, provider configuration, tool-call normalization, transient retry behavior, and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality. `eval/live_eval.py` runs four read-only live-model cases and reports exact tool/argument match plus p50/p95 latency; it never dispatches tools or writes bookings.
 
 ## Data and operational assumptions
 
