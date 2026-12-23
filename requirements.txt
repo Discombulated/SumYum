@@ -1,0 +1,4 @@
+streamlit>=1.30
+pytest>=8.0
+# The core agent (sumyum/) uses only the Python standard library.
+# streamlit is needed only for the frontend, pytest only for tests.
