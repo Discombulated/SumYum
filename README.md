@@ -39,7 +39,7 @@ Requires Python 3.10+.
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env  # optional; fill in one provider key
+# Use .env.example as a reference for the environment variables
 ```
 
 ### Run offline (mock mode)
