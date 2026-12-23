@@ -1,22 +1,30 @@
-# India-first language and voice integration plan
+# India-first language and voice integration
 
 ## Product thesis
 
 A restaurant reservation assistant in India must handle native scripts, romanized text, code-mixing, local names, and speech. "Translate everything to English" is not a safe architecture: it can corrupt names, addresses, times, phone numbers, and booking codes.
 
-## Proposed pipeline
+## Implemented voice path (push-to-talk prototype)
 
 ```
-Voice input -- Saaras ASR --+
-                            |
-Text input -----------------+--> entity-safe normalization --> agent/tools
-                            |                                 |
-                            +<-- Mayura translation (optional)|
-                                                              v
-User language <--- response localization <--- canonical result
-        |
-        +--- Bulbul TTS (optional voice response)
+Microphone recording --> Saaras v4 (codemix ASR)
+                                |
+                                v
+                       SumYum Agent + tools
+                                |
+                                v
+                 Sarvam Instant Voice Cloning (Beta)
+                                |
+                                v
+                      Spoken response in user's voice
 ```
+
+- `sumyum/sarvam_voice.py` wraps the official `sarvamai` SDK.
+- Saaras v4 transcribes short recorded clips (up to the REST endpoint's 30-second limit) in code-mixed mode.
+- The Streamlit sidebar lets the owner record a 10–15-second voice reference and explicitly consent before creating a saved voice clone.
+- The returned `voice_id` can be persisted as `SARVAM_VOICE_ID`; generated replies use that voice.
+- The user can keep NVIDIA as the LLM provider and use Sarvam only for ASR and voice generation.
+- Automated tests mock the SDK; live provider behaviour still requires a valid Sarvam key and an actual recording.
 
 ## Canonical entities
 
@@ -29,14 +37,21 @@ Keep these typed and independent from display language:
 - phone: opaque string, never numerically translated;
 - reservation code: opaque identifier.
 
-## Sarvam APIs to evaluate
+## Sarvam APIs
 
-- Saaras v4: ASR for 22 Indian languages + English, including code-mix and telephony audio.
-- Mayura: conversational translation, including colloquial/code-mixed and roman-script output.
-- Bulbul v4 Flash: spoken responses in 11 languages.
+- Saaras v4: speech recognition for 23 languages (22 Indian languages + English), including code-mix output.
+- Instant Voice Cloning (Beta): creates a reusable voice from a clean 10–15-second single-speaker reference clip; supports cross-lingual synthesis.
+- Bulbul v4 Flash: alternative standard TTS with 200+ persona voices in 11 languages.
+- Mayura: optional translation layer; avoid translating canonical entities unless a specific flow requires it.
 - Sarvam 105B Conversations: optional Indic dialogue reasoning backend.
 
-The adapters are not implemented in this release. Add them only with a real API key, explicit consent for audio processing, and tests proving entity preservation.
+## Current limitations and next steps
+
+- Current UI is push-to-talk, not continuous duplex streaming.
+- REST ASR is limited to 30 seconds per clip; longer recordings need chunking or batch transcription.
+- Add Realtime Saaras streaming and WebSocket cloned-voice generation for lower latency.
+- Persist voice IDs in deployment secrets rather than relying on Streamlit session state.
+- Add multilingual end-to-end tests with entity-preservation assertions before claiming reliable booking in every supported language.
 
 ## Initial language test matrix
 
@@ -48,4 +63,4 @@ The adapters are not implemented in this release. Add them only with a real API 
 | Tamil + English | நாளைக்கு 7 pm 2 பேருக்கு table வேண்டும் | tomorrow, 19:00, party size 2 |
 | Romanized Bengali | kal Park Street e 6 jon er jonno table chai | Park Street, tomorrow, party size 6 |
 
-This matrix is a test plan, not a claim that these language flows currently pass.
+The matrix is a test plan, not a claim that all listed language flows have been live-validated.
