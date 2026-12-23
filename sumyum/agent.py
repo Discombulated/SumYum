@@ -115,6 +115,20 @@ class Agent:
                     # Confirmation gate: the model can propose a booking but
                     # can never commit one, even if it sets confirmed=true.
                     # Only the user's explicit "yes" executes it.
+                    required = ["location_id", "date", "time_slot",
+                                "party_size", "guest_name"]
+                    missing = [key for key in required
+                               if call["arguments"].get(key) in (None, "")]
+                    if missing:
+                        self.messages.append(
+                            {"role": "tool", "tool_call_id": call["id"],
+                             "name": call["name"],
+                             "content": json.dumps({
+                                 "error": "missing_required_fields",
+                                 "missing": missing,
+                                 "instruction": "Ask the user for these details; do not propose a booking yet."
+                             })})
+                        continue
                     self.pending_booking = call["arguments"]
                     a = call["arguments"]
                     row = self.conn.execute(
