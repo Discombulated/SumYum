@@ -39,6 +39,7 @@ Requires Python 3.10+.
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env  # optional; fill in one provider key
 ```
 
 ### Run offline (mock mode)
@@ -83,6 +84,7 @@ The server reads one JSON-RPC message per line from stdin and writes responses t
 - [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These voice/language adapters are planned, not implemented.
 - [Live evaluation report](docs/LIVE_EVALUATION.md): measured NVIDIA Inkling 2 Mini tool-selection results and limitations.
 - [Demo walkthrough](docs/DEMO_SCRIPT.md): a two-minute technical presentation script.
+- [Project story](docs/PROJECT_STORY.md): architecture decisions, measured evidence, honest limitations and an interview walkthrough.
 
 ## Tests and evaluation
 
