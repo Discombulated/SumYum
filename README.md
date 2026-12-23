@@ -80,7 +80,9 @@ The server reads one JSON-RPC message per line from stdin and writes responses t
 
 - [Reliability RFC and roadmap](docs/ENGINEERING_RFC.md): trust boundaries, retry policy, observability, latency and production milestones.
 - [Prompt engineering](docs/PROMPT_ENGINEERING.md): tool contract, safety boundaries, prompt-injection considerations and evaluation philosophy.
-- [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These integrations are planned, not implemented.
+- [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These voice/language adapters are planned, not implemented.
+- [Live evaluation report](docs/LIVE_EVALUATION.md): measured NVIDIA Inkling 2 Mini tool-selection results and limitations.
+- [Demo walkthrough](docs/DEMO_SCRIPT.md): a two-minute technical presentation script.
 
 ## Tests and evaluation
 
