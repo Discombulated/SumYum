@@ -7,7 +7,7 @@ SumYum is a conversational restaurant-discovery and reservation prototype for a 
 ## What is included
 
 - Streamlit chat frontend.
-- OpenAI-compatible chat-completions client with function/tool calling. The model chooses intent and tools; application code validates and executes them.
+- OpenAI-compatible chat-completions client with function/tool calling, bounded retries for transient inference failures, and metadata-only latency logs. The model chooses intent and tools; application code validates and executes them.
 - Six tools: `search_locations`, `recommend`, `check_availability`, `create_reservation`, `cancel_reservation`, and `get_reservation`.
 - Explicit user-confirmation gate before a booking is committed.
 - SQLite partial UNIQUE index that prevents two confirmed reservations for the same table/date/time slot, including concurrent attempts.
@@ -76,14 +76,14 @@ python -m sumyum.mcp_server sumyum.db
 
 The server reads one JSON-RPC message per line from stdin and writes responses to stdout. It implements the MCP tools subset over stdio only; resources, prompts, sampling and streamable HTTP are not implemented. It is therefore described as MCP-compatible, not fully MCP-compliant.
 
-## Tests and evaluation
+## Engineering notes\n\n- [Reliability RFC and roadmap](docs/ENGINEERING_RFC.md): trust boundaries, retry policy, observability, latency and production milestones.\n- [Prompt engineering](docs/PROMPT_ENGINEERING.md): tool contract, safety boundaries, prompt-injection considerations and evaluation philosophy.\n- [India-first language plan](docs/INDIC_LANGUAGE_PLAN.md): Saaras/Mayura/Bulbul integration design and entity-preservation test matrix. These integrations are planned, not implemented.\n\n## Tests and evaluation
 
 ```bash
 python -m pytest tests/ -q
 python eval/run_eval.py
 ```
 
-The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality.
+The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop, provider configuration, tool-call normalization, transient retry behavior, and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality.
 
 ## Data and operational assumptions
 
