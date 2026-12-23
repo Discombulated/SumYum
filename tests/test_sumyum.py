@@ -287,6 +287,22 @@ def test_agent_asks_when_details_missing(conn):
     assert conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0] == 0
 
 
+def test_agent_rejects_incomplete_booking_tool_call(conn):
+    llm = FakeLLM([
+        {"tool_calls": [{"id": "c1", "name": "create_reservation",
+                         "arguments": {"location_id": 1, "date": TOMORROW,
+                                       "time_slot": "19:00", "party_size": 4}}]},
+        {"content": "I still need the name for the reservation."},
+    ])
+    agent = Agent(conn, llm)
+    reply = agent.chat("Book a table for four tomorrow at seven.")
+    assert "name" in reply.lower()
+    assert agent.pending_booking is None
+    assert conn.execute("SELECT COUNT(*) FROM reservations").fetchone()[0] == 0
+    assert any("missing_required_fields" in m.get("content", "")
+               for m in agent.messages if m["role"] == "tool")
+
+
 # -- offline mock (labelled, deterministic) --------------------------------
 def test_mock_recommend_and_book_flow(conn):
     agent = Agent(conn, MockLLM())
