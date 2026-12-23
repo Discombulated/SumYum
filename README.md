@@ -57,16 +57,16 @@ The mock recognises only a limited set of example phrasings. Try:
 
 ### Run with a live LLM
 
-Set credentials in your shell or secret manager; never commit API keys:
+For NVIDIA's free hosted endpoint, set the repository/environment secret `NVIDIA_API_KEY`. SumYum then defaults to Thinking Machines Inkling 2 Mini through NVIDIA NIM:
 
 ```bash
-export LLM_API_KEY="your-provider-key"
-export LLM_BASE_URL="https://your-provider.example/v1"
-export LLM_MODEL="your-tool-calling-model-id"
+export NVIDIA_API_KEY="your-nvidia-api-key"
 streamlit run app_streamlit.py
 ```
 
-The endpoint must support OpenAI-compatible `/chat/completions` and tool calling. The default base URL is `https://api.openai.com/v1`; the default model label is `llama-3.3-8b`, so set the exact model identifier supported by your provider. Live-model quality has not been evaluated as part of the offline test run.
+Model: `thinkingmachines/inkling-2-mini` (NVIDIA free endpoint; function calling and structured output supported). You can override `LLM_BASE_URL` or `LLM_MODEL` if needed. For another OpenAI-compatible provider, set `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`; `LLM_API_KEY` takes precedence when both keys are present. Never commit API keys.
+
+The live endpoint is expected to support OpenAI-compatible `/chat/completions` and tool calling. The scripted offline evaluation does not measure live-model quality; validate the selected endpoint with the NVIDIA smoke-test workflow before a live demo.
 
 ### MCP-compatible server
 
