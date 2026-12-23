@@ -1,29 +1,17 @@
-"""LLM clients.
+"""OpenAI-compatible chat-completions client with bounded retries.
 
-Live mode: any OpenAI-compatible chat-completions endpoint with tool
-calling, configured purely from environment variables:
-
-    NVIDIA_API_KEY (optional; selects NVIDIA's free Inkling 2 Mini endpoint)
-    LLM_API_KEY    (generic provider key; takes precedence over NVIDIA_API_KEY)
-    LLM_BASE_URL   (optional; defaults to NVIDIA NIM when NVIDIA_API_KEY is
-                    set, otherwise https://api.openai.com/v1)
-    LLM_MODEL      (optional; defaults to thinkingmachines/inkling-2-mini
-                    for NVIDIA, otherwise llama-3.3-8b)
-
-The LLM decides intent and which tool to call. This module only sends
-messages + tool schemas and normalises the response. Stdlib urllib only,
-so the core has zero third-party dependencies.
-
-FakeLLM is a scripted stand-in for tests. It is NOT a language model and
-its output must never be presented as real LLM output.
+NVIDIA_API_KEY selects NVIDIA NIM + Inkling 2 Mini by default.
+LLM_API_KEY takes precedence for a generic OpenAI-compatible provider.
 """
-
 from __future__ import annotations
-
 import json
+import logging
 import os
+import time
 import urllib.error
 import urllib.request
+
+logger = logging.getLogger(__name__)
 
 
 class LLMError(RuntimeError):
@@ -31,86 +19,112 @@ class LLMError(RuntimeError):
 
 
 def live_config() -> dict | None:
-    """Return live config if an API key is present, else None (mock mode)."""
     generic_key = os.environ.get("LLM_API_KEY", "").strip()
     nvidia_key = os.environ.get("NVIDIA_API_KEY", "").strip()
     api_key = generic_key or nvidia_key
     if not api_key:
         return None
-    use_nvidia_defaults = bool(nvidia_key and not generic_key)
-    default_base_url = (
-        "https://integrate.api.nvidia.com/v1"
-        if use_nvidia_defaults else "https://api.openai.com/v1"
-    )
-    default_model = (
-        "thinkingmachines/inkling-2-mini"
-        if use_nvidia_defaults else "llama-3.3-8b"
-    )
+    use_nvidia = bool(nvidia_key and not generic_key)
     return {
         "api_key": api_key,
-        "base_url": os.environ.get("LLM_BASE_URL", default_base_url).rstrip("/"),
-        "model": os.environ.get("LLM_MODEL", default_model),
+        "base_url": os.environ.get(
+            "LLM_BASE_URL",
+            "https://integrate.api.nvidia.com/v1" if use_nvidia else "https://api.openai.com/v1",
+        ).rstrip("/"),
+        "model": os.environ.get(
+            "LLM_MODEL",
+            "thinkingmachines/inkling-2-mini" if use_nvidia else "llama-3.3-8b",
+        ),
     }
 
 
 class OpenAICompatibleClient:
-    """Minimal chat-completions client with tool calling, from scratch."""
+    """Stdlib-only client. Retries transient inference failures, never logs prompts."""
 
     def __init__(self, api_key: str, base_url: str, model: str,
-                 timeout: float = 60.0):
-        self.api_key, self.base_url, self.model = api_key, base_url, model
-        self.timeout = timeout
+                 timeout: float = 45.0, max_retries: int = 2,
+                 backoff_seconds: float = 0.5):
+        if not api_key:
+            raise ValueError("api_key must not be empty")
+        if not (base_url.startswith("https://") or base_url.startswith("http://localhost")):
+            raise ValueError("base_url must use HTTPS (localhost is allowed)")
+        if timeout <= 0 or max_retries < 0 or backoff_seconds < 0:
+            raise ValueError("invalid timeout/retry configuration")
+        self.api_key, self.base_url, self.model = api_key, base_url.rstrip("/"), model
+        self.timeout, self.max_retries = timeout, max_retries
+        self.backoff_seconds = backoff_seconds
+
+    def _body(self, messages: list[dict], tools: list[dict]) -> dict:
+        body = {"model": self.model, "messages": messages, "tools": tools,
+                "tool_choice": "auto", "temperature": 0.2}
+        if ("integrate.api.nvidia.com" in self.base_url
+                and self.model == "thinkingmachines/inkling-2-mini"):
+            body["reasoning_effort"] = "low"
+            body["parallel_tool_calls"] = False
+        return body
+
+    def _post(self, body: dict) -> dict:
+        request = urllib.request.Request(
+            f"{self.base_url}/chat/completions",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json",
+                     "Authorization": f"Bearer {self.api_key}"},
+            method="POST",
+        )
+        started = time.monotonic()
+        for attempt in range(self.max_retries + 1):
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                    result = json.loads(response.read().decode("utf-8"))
+                logger.info("llm_request_complete host=%s model=%s attempt=%d latency_ms=%d",
+                            self.base_url.split("/")[2], self.model, attempt + 1,
+                            int((time.monotonic() - started) * 1000))
+                return result
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+                retryable = exc.code == 429 or 500 <= exc.code <= 599
+                if not retryable or attempt >= self.max_retries:
+                    raise LLMError(f"LLM API returned HTTP {exc.code}: {detail}") from exc
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                try:
+                    delay = min(float(retry_after), 8.0) if retry_after else self.backoff_seconds * (2 ** attempt)
+                except (ValueError, TypeError):
+                    delay = self.backoff_seconds * (2 ** attempt)
+                logger.warning("llm_transient_http_error status=%d retry=%d", exc.code, attempt + 1)
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt >= self.max_retries:
+                    reason = getattr(exc, "reason", exc)
+                    raise LLMError(f"LLM endpoint unavailable after {attempt + 1} attempt(s): {reason}") from exc
+                delay = self.backoff_seconds * (2 ** attempt)
+                logger.warning("llm_transient_network_error retry=%d", attempt + 1)
+            if delay:
+                time.sleep(delay)
+        raise LLMError("LLM request exhausted retries")
 
     def complete(self, messages: list[dict], tools: list[dict]) -> dict:
-        """Return a normalised assistant message:
-        {"role": "assistant", "content": str|None,
-         "tool_calls": [{"id", "name", "arguments": dict}]}"""
-        request_body = {
-            "model": self.model,
-            "messages": messages,
-            "tools": tools,
-            "tool_choice": "auto",
-            "temperature": 0.2,
-        }
-        if "integrate.api.nvidia.com" in self.base_url and self.model == "thinkingmachines/inkling-2-mini":
-            request_body["reasoning_effort"] = "low"
-            request_body["parallel_tool_calls"] = False
-        payload = json.dumps(request_body).encode()
-        request = urllib.request.Request(
-            f"{self.base_url}/chat/completions", data=payload,
-            headers={"Content-Type": "application/json",
-                     "Authorization": f"Bearer {self.api_key}"})
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as resp:
-                body = json.loads(resp.read())
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode(errors="replace")[:500]
-            raise LLMError(f"LLM API returned HTTP {exc.code}: {detail}")
-        except urllib.error.URLError as exc:
-            raise LLMError(f"Could not reach LLM API: {exc.reason}")
+        body = self._post(self._body(messages, tools))
         try:
             message = body["choices"][0]["message"]
-        except (KeyError, IndexError, TypeError):
-            raise LLMError(f"Unexpected LLM response shape: {str(body)[:500]}")
-        tool_calls = []
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMError(f"Unexpected LLM response shape: {str(body)[:300]}") from exc
+        calls = []
         for call in message.get("tool_calls") or []:
             fn = call.get("function", {})
-            raw_args = fn.get("arguments") or "{}"
+            raw = fn.get("arguments") or "{}"
             try:
-                arguments = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                args = json.loads(raw) if isinstance(raw, str) else raw
             except json.JSONDecodeError:
-                arguments = {"_unparseable_arguments": raw_args}
-            tool_calls.append({"id": call.get("id", f"call_{len(tool_calls)}"),
-                               "name": fn.get("name", ""),
-                               "arguments": arguments})
+                args = {"_unparseable_arguments": raw}
+            if not isinstance(args, dict):
+                args = {"_invalid_arguments": args}
+            calls.append({"id": call.get("id", f"call_{len(calls)}"),
+                          "name": fn.get("name", ""), "arguments": args})
         return {"role": "assistant", "content": message.get("content"),
-                "tool_calls": tool_calls}
+                "tool_calls": calls}
 
 
 class FakeLLM:
-    """Scripted LLM for tests: returns queued assistant messages in order
-    and records what it was sent. Clearly not a real model."""
-
+    """Scripted stand-in for tests; not a language model."""
     def __init__(self, scripted_responses: list[dict]):
         self._queue = list(scripted_responses)
         self.seen_messages: list[list[dict]] = []
@@ -118,10 +132,8 @@ class FakeLLM:
     def complete(self, messages, tools):
         self.seen_messages.append(list(messages))
         if not self._queue:
-            return {"role": "assistant",
-                    "content": "(fake LLM: script exhausted)",
+            return {"role": "assistant", "content": "(fake LLM: script exhausted)",
                     "tool_calls": []}
         response = self._queue.pop(0)
-        return {"role": "assistant",
-                "content": response.get("content"),
+        return {"role": "assistant", "content": response.get("content"),
                 "tool_calls": response.get("tool_calls", [])}
