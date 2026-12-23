@@ -1,10 +1,11 @@
-"""Smoke-test NVIDIA NIM tool calling using a GitHub Actions secret.
+""""Smoke-test NVIDIA NIM tool calling using a GitHub Actions secret.
 
 This sends synthetic restaurant-search intent only; no guest data is used.
 """
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -63,14 +64,36 @@ request = urllib.request.Request(
     },
     method="POST",
 )
-try:
-    with urllib.request.urlopen(request, timeout=90) as response:
-        body = json.loads(response.read().decode("utf-8"))
-except urllib.error.HTTPError as exc:
-    detail = exc.read().decode("utf-8", errors="replace")[:1000]
-    sys.exit(f"NVIDIA API returned HTTP {exc.code}: {detail}")
-except Exception as exc:
-    sys.exit(f"NVIDIA API request failed: {type(exc).__name__}: {exc}")
+
+body = None
+for attempt in range(1, 4):
+    try:
+        print(f"NVIDIA request attempt {attempt}/3...", flush=True)
+        with urllib.request.urlopen(request, timeout=180) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        break
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:1000]
+        retryable = exc.code == 429 or 500 <= exc.code < 600
+        if retryable and attempt < 3:
+            delay = 15 * attempt
+            print(f"NVIDIA returned HTTP {exc.code}; retrying in {delay}s.", flush=True)
+            time.sleep(delay)
+            continue
+        sys.exit(f"NVIDIA API returned HTTP {exc.code}: {detail}")
+    except (TimeoutError, OSError, urllib.error.URLError) as exc:
+        if attempt < 3:
+            delay = 15 * attempt
+            print(
+                f"NVIDIA request failed ({type(exc).__name__}); retrying in {delay}s.",
+                flush=True,
+            )
+            time.sleep(delay)
+            continue
+        sys.exit(f"NVIDIA API request failed after 3 attempts: {type(exc).__name__}: {exc}")
+
+if body is None:
+    sys.exit("NVIDIA API did not return a response after 3 attempts.")
 
 try:
     message = body["choices"][0]["message"]
