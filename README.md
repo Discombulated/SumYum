@@ -64,7 +64,7 @@ export NVIDIA_API_KEY="your-nvidia-api-key"
 streamlit run app_streamlit.py
 ```
 
-Model: `thinkingmachines/inkling-2-mini` (NVIDIA free endpoint; function calling and structured output supported). You can override `LLM_BASE_URL` or `LLM_MODEL` if needed. For another OpenAI-compatible provider, set `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`; `LLM_API_KEY` takes precedence when both keys are present. Never commit API keys.
+Default model: `thinkingmachines/inkling-2-mini` (NVIDIA free endpoint; function calling and structured output supported). You can override `LLM_BASE_URL` or `LLM_MODEL` if needed. For Sarvam Token Factory, set `SARVAM_API_KEY`; the default is `sarvam-105b-conversations` at `https://api.sarvam.ai/v2`. The NVIDIA key takes precedence over the Sarvam key, and `LLM_API_KEY` takes precedence over both. For another OpenAI-compatible provider, set `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL`. Never commit API keys.
 
 The live endpoint is expected to support OpenAI-compatible `/chat/completions` and tool calling. The scripted offline evaluation does not measure live-model quality; validate the selected endpoint with the NVIDIA smoke-test workflow before a live demo.
 
