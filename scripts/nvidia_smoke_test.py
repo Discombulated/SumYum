@@ -14,8 +14,9 @@ if not api_key:
     sys.exit("NVIDIA_API_KEY secret is missing or empty.")
 
 url = "https://integrate.api.nvidia.com/v1/chat/completions"
+model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 payload = {
-    "model": "nvidia/nemotron-3.5-bolt-e4b",
+    "model": model,
     "messages": [
         {
             "role": "system",
@@ -68,7 +69,7 @@ request = urllib.request.Request(
 body = None
 for attempt in range(1, 4):
     try:
-        print(f"NVIDIA request attempt {attempt}/3...", flush=True)
+        print(f"NVIDIA request attempt {attempt}/3 (model: {model})...", flush=True)
         with urllib.request.urlopen(request, timeout=180) as response:
             body = json.loads(response.read().decode("utf-8"))
         break
@@ -121,7 +122,7 @@ if not isinstance(args, dict):
     sys.exit("Tool arguments must be a JSON object.")
 
 print("NVIDIA NIM connectivity: PASS")
-print(f"Model: {body.get('model', payload['model'])}")
+print(f"Model: {body.get('model', model)}")
 print("Tool calling: PASS")
 print(f"Selected tool: {function['name']}")
 print("Arguments returned: " + json.dumps(args, sort_keys=True))
