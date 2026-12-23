@@ -1,4 +1,5 @@
-streamlit>=1.30
+streamlit>=1.40
+sarvamai>=0.1.50
 pytest>=8.0
-# The core agent (sumyum/) uses only the Python standard library.
-# streamlit is needed only for the frontend, pytest only for tests.
+# Core reservation logic remains standard-library-only.
+# sarvamai is used by the optional Sarvam speech and voice-cloning adapters.
