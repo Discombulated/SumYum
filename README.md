@@ -92,7 +92,7 @@ python eval/run_eval.py
 NVIDIA_API_KEY=... python eval/live_eval.py
 ```
 
-The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop, provider configuration, tool-call normalization, transient retry behavior, and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality. `eval/live_eval.py` runs four read-only live-model cases and reports exact tool/argument match plus p50/p95 latency; it never dispatches tools or writes bookings.
+The test suite covers deterministic seeding, search and recommendations, availability, booking/cancellation, database-level double-booking prevention, tool dispatch, the confirmation gate, the MCP tools subset, the fake-LLM agent loop, provider configuration (NVIDIA, Sarvam and generic OpenAI-compatible), tool-call normalization, transient retry behavior, and mock end-to-end flows. The scripted evaluation runs in mock mode; it does **not** measure live LLM quality. `eval/live_eval.py` runs four read-only live-model cases and reports exact tool/argument match plus p50/p95 latency; it never dispatches tools or writes bookings.
 
 ## Data and operational assumptions
 
