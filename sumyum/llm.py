@@ -1,6 +1,7 @@
 """OpenAI-compatible chat-completions client with bounded retries.
 
 NVIDIA_API_KEY selects NVIDIA NIM + Inkling 2 Mini by default.
+SARVAM_API_KEY selects Sarvam Token Factory + sarvam-105b-conversations.
 LLM_API_KEY takes precedence for a generic OpenAI-compatible provider.
 """
 from __future__ import annotations
