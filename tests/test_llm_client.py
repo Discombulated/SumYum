@@ -93,6 +93,19 @@ def test_client_normalises_tool_call_and_sets_nvidia_options():
     assert sent["parallel_tool_calls"] is False
 
 
+def test_sarvam_session_affinity_is_stable_and_opaque():
+    client = OpenAICompatibleClient(
+        "secret", "https://api.sarvam.ai/v2", "sarvam-105b-conversations",
+        max_retries=0, session_id="opaque-session-123",
+    )
+    with patch("urllib.request.urlopen", return_value=FakeResponse(response())) as mocked:
+        client.complete([{"role": "user", "content": "hello"}], [])
+        client.complete([{"role": "user", "content": "again"}], [])
+    first = mocked.call_args_list[0].args[0].get_header("X-session-affinity")
+    second = mocked.call_args_list[1].args[0].get_header("X-session-affinity")
+    assert first == second == "opaque-session-123"
+
+
 def test_transient_http_error_retries_then_succeeds():
     client = OpenAICompatibleClient(
         "secret", "https://api.example.com/v1", "small-model",
