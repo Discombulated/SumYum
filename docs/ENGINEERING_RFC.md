@@ -58,6 +58,7 @@ The model proposes tool calls. The dispatcher validates shape and required field
 - Exponential backoff; honor a bounded Retry-After value.
 - Do not retry authentication, invalid-request, or other 4xx responses.
 - Do not log prompts, tool arguments, credentials, guest names, or phone numbers.
+- For Sarvam Token Factory, reuse one opaque per-agent `x-session-affinity` ID so multi-turn requests can reuse cached context; never place personal data in this header.
 - Record provider host, model, attempt count, latency, and outcome only.
 
 ### Reservation writes
