@@ -21,20 +21,26 @@ class LLMError(RuntimeError):
 def live_config() -> dict | None:
     generic_key = os.environ.get("LLM_API_KEY", "").strip()
     nvidia_key = os.environ.get("NVIDIA_API_KEY", "").strip()
-    api_key = generic_key or nvidia_key
+    sarvam_key = os.environ.get("SARVAM_API_KEY", "").strip()
+    api_key = generic_key or nvidia_key or sarvam_key
     if not api_key:
         return None
-    use_nvidia = bool(nvidia_key and not generic_key)
+
+    provider = "generic"
+    if not generic_key and nvidia_key:
+        provider = "nvidia"
+    elif not generic_key and not nvidia_key and sarvam_key:
+        provider = "sarvam"
+    defaults = {
+        "generic": ("https://api.openai.com/v1", "llama-3.3-8b"),
+        "nvidia": ("https://integrate.api.nvidia.com/v1", "thinkingmachines/inkling-2-mini"),
+        "sarvam": ("https://api.sarvam.ai/v2", "sarvam-105b-conversations"),
+    }
+    default_url, default_model = defaults[provider]
     return {
         "api_key": api_key,
-        "base_url": os.environ.get(
-            "LLM_BASE_URL",
-            "https://integrate.api.nvidia.com/v1" if use_nvidia else "https://api.openai.com/v1",
-        ).rstrip("/"),
-        "model": os.environ.get(
-            "LLM_MODEL",
-            "thinkingmachines/inkling-2-mini" if use_nvidia else "llama-3.3-8b",
-        ),
+        "base_url": os.environ.get("LLM_BASE_URL", default_url).rstrip("/"),
+        "model": os.environ.get("LLM_MODEL", default_model),
     }
 
 
