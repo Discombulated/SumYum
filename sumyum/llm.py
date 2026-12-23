@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import time
+import uuid
 import urllib.error
 import urllib.request
 
@@ -50,7 +51,7 @@ class OpenAICompatibleClient:
 
     def __init__(self, api_key: str, base_url: str, model: str,
                  timeout: float = 45.0, max_retries: int = 2,
-                 backoff_seconds: float = 0.5):
+                 backoff_seconds: float = 0.5, session_id: str | None = None):
         if not api_key:
             raise ValueError("api_key must not be empty")
         if not (base_url.startswith("https://") or base_url.startswith("http://localhost")):
@@ -60,6 +61,7 @@ class OpenAICompatibleClient:
         self.api_key, self.base_url, self.model = api_key, base_url.rstrip("/"), model
         self.timeout, self.max_retries = timeout, max_retries
         self.backoff_seconds = backoff_seconds
+        self.session_id = session_id or uuid.uuid4().hex
 
     def _body(self, messages: list[dict], tools: list[dict]) -> dict:
         body = {"model": self.model, "messages": messages, "tools": tools,
@@ -71,11 +73,17 @@ class OpenAICompatibleClient:
         return body
 
     def _post(self, body: dict) -> dict:
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        if "api.sarvam.ai" in self.base_url:
+            # Sarvam uses this opaque per-conversation ID to reuse prompt context.
+            headers["x-session-affinity"] = self.session_id
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json",
-                     "Authorization": f"Bearer {self.api_key}"},
+            headers=headers,
             method="POST",
         )
         started = time.monotonic()
