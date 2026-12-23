@@ -92,7 +92,7 @@ Next production metrics:
 The conversation core should operate on normalized, typed booking fields. Language adaptation belongs at the edges:
 - Saaras ASR for speech input and native-language transcription.
 - Mayura for conversational translation/code-mix where needed.
-- Sarvam 105B Conversations or another model as an optional reasoning backend.
+- Sarvam Token Factory is now a supported optional reasoning backend via `SARVAM_API_KEY`, defaulting to `sarvam-105b-conversations`. Its live credentials/model quality have not yet been tested in this repo.
 - Bulbul TTS for spoken confirmations.
 
 Do not translate dates, phone numbers, reservation codes, proper nouns, or amounts as untyped prose. Keep canonical values (ISO date, 24-hour time, integer party size, INR amount) separate from the display text. Preserve the original utterance for user-visible clarification, subject to privacy policy.
